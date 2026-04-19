@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>JIM-E Robot Face</title>
+    <script src="https://cdn.jsdelivr.net/npm/eventemitter2@6.4.4/lib/eventemitter2.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/roslib@1/build/roslib.min.js"></script>
+    <style>
+        :root {
+            --eye-color: #00f5d4;
+            --bg-color: #000000;
+            --panel-bg: rgba(20, 20, 20, 0.9);
+        }
+
+        body, html {
+            margin: 0; padding: 0;
+            width: 100%; height: 100%;
+            background-color: var(--bg-color);
+            color: white;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* --- Animations --- */
+        .face-wrapper {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 50px;
+            z-index: 2;
+            animation: breathe 4s ease-in-out infinite;
+        }
+
+        @keyframes breathe {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+
+        /* --- Camera Mode --- */
+        #camera-container {
+            position: fixed;
+            top: 0; left: 0;
+            width: 100vw; height: 100vh;
+            display: none; 
+            z-index: 1;
+        }
+        #camera-feed {
+            width: 100%; height: 100%;
+            object-fit: cover;
+            filter: brightness(0.8) contrast(1.2);
+        }
+
+        /* --- Eyes --- */
+        .eyes-row { display: flex; gap: 110px; }
+        .eye {
+            width: 160px; height: 160px;
+            border: 12px solid var(--eye-color);
+            border-radius: 50%;
+            position: relative;
+            box-shadow: 0 0 35px var(--eye-color), inset 0 0 15px var(--eye-color);
+            display: flex; justify-content: center; align-items: center;
+            overflow: hidden;
+            transition: transform 0.15s ease-out;
+        }
+        .pupil {
+            position: absolute;
+            width: 80px; height: 80px;
+            background-color: var(--eye-color);
+            border-radius: 50%;
+            box-shadow: 0 0 20px var(--eye-color);
+            transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .is-blinking .eye { transform: scaleY(0); }
+        
+        .look-left .pupil { transform: translateX(-45px); }
+        .look-right .pupil { transform: translateX(45px); }
+
+        /* --- Mouth --- */
+        .mouth {
+            width: 100px; height: 40px;
+            background-color: var(--eye-color);
+            border-radius: 10px 10px 50px 50px; 
+            box-shadow: 0 0 25px var(--eye-color);
+        }
+        .is-talking .mouth { animation: talk-pulse 0.2s infinite alternate; }
+        @keyframes talk-pulse { from { transform: scaleY(1); } to { transform: scaleY(0.3); } }
+
+        /* --- UI Elements --- */
+        #ui-overlay {
+            position: fixed; bottom: 8%;
+            width: 100%; display: none;
+            flex-direction: column; align-items: center; z-index: 10;
+        }
+        #greeting-text {
+            color: white; font-size: 28px; font-weight: bold;
+            text-align: center; margin-bottom: 10px;
+            text-shadow: 0 0 10px var(--eye-color);
+        }
+        #timer-text {
+            color: var(--eye-color); font-family: monospace; font-size: 20px;
+            margin-bottom: 20px; opacity: 0.8;
+        }
+
+        /* --- Slider Button --- */
+        .slider-container {
+            width: 300px; height: 70px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 35px; border: 2px solid var(--eye-color);
+            position: relative; overflow: hidden;
+        }
+        .slider-handle {
+            width: 60px; height: 60px;
+            background: var(--eye-color);
+            border-radius: 50%; position: absolute;
+            top: 5px; left: 5px; cursor: pointer;
+            display: flex; justify-content: center; align-items: center;
+            color: black; font-weight: bold; font-size: 24px;
+        }
+        .slider-text {
+            position: absolute; width: 100%; height: 100%;
+            display: flex; justify-content: center; align-items: center;
+            font-size: 14px; color: rgba(255,255,255,0.5); pointer-events: none;
+        }
+
+        /* --- Debug Menu --- */
+        #debug-menu {
+            position: fixed; top: 0; right: 0;
+            background: var(--panel-bg); padding: 10px;
+            display: grid; grid-template-columns: 1fr 1fr; gap: 5px;
+            z-index: 100; border-bottom-left-radius: 10px;
+        }
+        .debug-btn {
+            font-size: 9px; padding: 6px; background: #222;
+            color: #888; border: 1px solid #444; cursor: pointer;
+            text-align: left;
+        }
+        .debug-btn.active {
+            background: var(--eye-color); color: black; border-color: white;
+        }
+
+        #start-gate {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: black; z-index: 1000; color: var(--eye-color);
+            display: flex; justify-content: center; align-items: center; cursor: pointer;
+        }
+    </style>
+</head>
+<body onclick="enableFullscreen()">
+
+    <div id="start-gate">TAP TO INITIALIZE JIM-E</div>
+
+    <div id="debug-menu">
+        <button class="debug-btn" id="btn-CLIENT_CHECK" onclick="setState('CLIENT_CHECK')">CLIENT_CHECK</button>
+        <button class="debug-btn" id="btn-CLIENT_ALIGN" onclick="setState('CLIENT_ALIGN')">CLIENT_ALIGN</button>
+        <button class="debug-btn" id="btn-OPTION_SELECT_CLIENT" onclick="setState('OPTION_SELECT_CLIENT')">UI: GREETING</button>
+        <button class="debug-btn" id="btn-TABLE_CHECK" onclick="setState('TABLE_CHECK')">TABLE_CHECK</button>
+        <button class="debug-btn" id="btn-TABLE_ALIGN" onclick="setState('TABLE_ALIGN')">TABLE_ALIGN</button>
+        <button class="debug-btn" id="btn-OPTION_SELECT_TABLE" onclick="setState('OPTION_SELECT_TABLE')">UI: DISMISS</button>
+        <button class="debug-btn" id="btn-HOME_CHECK" onclick="setState('HOME_CHECK')">HOME_CHECK</button>
+        <button class="debug-btn" id="btn-HOME_ALIGN" onclick="setState('HOME_ALIGN')">HOME_ALIGN</button>
+    </div>
+
+    <div id="camera-container">
+        <img id="camera-feed" src="">
+    </div>
+
+    <div id="face-main" class="face-wrapper">
+        <div class="eyes-row">
+            <div class="eye"><div class="pupil"></div></div>
+            <div class="eye"><div class="pupil"></div></div>
+        </div>
+        <div class="mouth"></div>
+    </div>
+
+    <div id="ui-overlay">
+        <div id="greeting-text">Message</div>
+        <div id="timer-text">00:10</div>
+        <div class="slider-container" id="slider-box">
+            <div class="slider-text">SLIDE TO CONFIRM</div>
+            <div class="slider-handle" id="slider-handle">»</div>
+        </div>
+    </div>
+
+    <script>
+        const pi_ip = window.location.hostname;
+        const ros = new ROSLIB.Ros({ url: 'ws://' + pi_ip + ':9090' });
+        const uiPub = new ROSLIB.Topic({ ros: ros, name: '/ui_interaction', messageType: 'std_msgs/String' });
+        const faceSub = new ROSLIB.Topic({ ros: ros, name: '/robot_face', messageType: 'std_msgs/String' });
+
+        let lookInterval;
+        let countdownTimer;
+        let currentActiveState = "";
+
+        function speak(text) {
+            window.speechSynthesis.cancel();
+            const msg = new SpeechSynthesisUtterance(text);
+            msg.pitch = 1.2;
+            window.speechSynthesis.speak(msg);
+        }
+
+        function startTimer(seconds) {
+            clearInterval(countdownTimer);
+            let timeLeft = seconds;
+            const timerDisplay = document.getElementById('timer-text');
+            timerDisplay.innerText = "00:" + (timeLeft < 10 ? "0" + timeLeft : timeLeft);
+            
+            countdownTimer = setInterval(() => {
+                timeLeft--;
+                timerDisplay.innerText = "00:" + (timeLeft < 10 ? "0" + timeLeft : timeLeft);
+                if (timeLeft <= 0) clearInterval(countdownTimer);
+            }, 1000);
+        }
+
+        function setState(state) {
+            currentActiveState = state;
+            const face = document.getElementById('face-main');
+            const cam = document.getElementById('camera-container');
+            const ui = document.getElementById('ui-overlay');
+            const msg = document.getElementById('greeting-text');
+            const camImg = document.getElementById('camera-feed');
+            const streamUrl = "http://" + pi_ip + ":8080/stream?topic=/camera/processed_image&type=mjpeg";
+
+            // Highlight buttons
+            document.querySelectorAll('.debug-btn').forEach(b => b.classList.remove('active'));
+            const activeBtn = document.getElementById('btn-' + state);
+            if(activeBtn) activeBtn.classList.add('active');
+
+            // Cleanup
+            clearInterval(lookInterval);
+            clearInterval(countdownTimer);
+            face.classList.remove('look-left', 'look-right', 'is-talking');
+            face.style.display = "flex";
+            cam.style.display = "none";
+            ui.style.display = "none";
+            resetSlider();
+
+            switch(state) {
+                case "CLIENT_CHECK":
+                case "TABLE_CHECK":
+                case "HOME_CHECK":
+                    startLookingAround();
+                    break;
+
+                case "CLIENT_ALIGN":
+                case "CLIENT_MOVE":
+                case "TABLE_ALIGN":
+                case "TABLE_MOVE":
+                case "HOME_ALIGN":
+                case "HOME_MOVE":
+                    face.style.display = "none";
+                    cam.style.display = "block";
+                    if (camImg.src !== streamUrl) camImg.src = streamUrl;
+                    break;
+
+                case "OPTION_SELECT_CLIENT":
+                    face.classList.add('is-talking');
+                    ui.style.display = "flex";
+                    msg.innerText = "Hello! Do you need a table?";
+                    speak("Hello! Do you need a table?");
+                    startTimer(10);
+                    break;
+
+                case "OPTION_SELECT_TABLE":
+                    face.classList.add('is-talking');
+                    ui.style.display = "flex";
+                    msg.innerText = "Have a seat, let me know when to leave.";
+                    speak("Have a seat, slide the button let me know when to leave.");
+                    startTimer(15);
+                    break;
+            }
+        }
+
+        function startLookingAround() {
+            const face = document.getElementById('face-main');
+            lookInterval = setInterval(() => {
+                const rand = Math.random();
+                face.classList.remove('look-left', 'look-right');
+                if (rand < 0.3) face.classList.add('look-left');
+                else if (rand > 0.7) face.classList.add('look-right');
+            }, 1500);
+        }
+
+        const handle = document.getElementById('slider-handle');
+        const box = document.getElementById('slider-box');
+        let isDragging = false;
+
+        handle.addEventListener('mousedown', startDrag);
+        handle.addEventListener('touchstart', startDrag);
+        window.addEventListener('mousemove', drag);
+        window.addEventListener('touchmove', drag);
+        window.addEventListener('mouseup', endDrag);
+        window.addEventListener('touchend', endDrag);
+
+        function startDrag(e) { isDragging = true; }
+        function drag(e) {
+            if (!isDragging) return;
+            const rect = box.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            let x = clientX - rect.left - 30;
+            x = Math.max(5, Math.min(x, rect.width - 65));
+            handle.style.left = x + 'px';
+            
+            if (x > rect.width - 80) {
+                confirmSelection();
+                isDragging = false;
+            }
+        }
+        function endDrag() {
+            if (!isDragging) return;
+            isDragging = false;
+            resetSlider();
+        }
+        function resetSlider() { handle.style.left = '5px'; }
+
+        function confirmSelection() {
+            speak("Confirmed.");
+            uiPub.publish(new ROSLIB.Message({ data: "AGREED" }));
+            
+            // Auto-advance logic
+            if (currentActiveState === "OPTION_SELECT_CLIENT") {
+                setTimeout(() => setState('TABLE_CHECK'), 1000);
+            } else if (currentActiveState === "OPTION_SELECT_TABLE") {
+                setTimeout(() => setState('HOME_CHECK'), 1000);
+            }
+        }
+
+        faceSub.subscribe((msg) => setState(msg.data));
+
+        function triggerBlink() {
+            document.getElementById('face-main').classList.add('is-blinking');
+            setTimeout(() => document.getElementById('face-main').classList.remove('is-blinking'), 150);
+        }
+        setInterval(() => { if (Math.random() > 0.8) triggerBlink(); }, 3000);
+
+        function enableFullscreen() {
+            document.getElementById('start-gate').style.display = 'none';
+            // Trigger an empty sound to "unlock" audio on mobile
+            window.speechSynthesis.getVoices();
+            if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+            setState('CLIENT_CHECK');
+        }
+    </script>
+</body>
+</html>

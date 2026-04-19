@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>JIM-E Control Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/roslib/build/roslib.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --panel: rgba(255, 255, 255, 0.06);
+      --panel-strong: rgba(255, 255, 255, 0.09);
+      --border: rgba(255, 255, 255, 0.10);
+      --text: #f5f7fb;
+      --muted: #a8b0bd;
+      --accent: #4f8cff;
+      --accent-soft: rgba(79, 140, 255, 0.18);
+      --ok: #33d17a;
+      --warn: #ffb020;
+      --bad: #ff5d5d;
+      --shadow: 0 24px 80px rgba(0, 0, 0, 0.35);
+      --radius: 22px;
+      --radius-sm: 14px;
+      --blur: blur(18px);
+    }
+    
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      font-family: Inter, SF Pro Display, SF Pro Text, Helvetica, Arial, sans-serif;
+      background:
+        radial-gradient(circle at top left, rgba(79,140,255,0.20), transparent 28%),
+        radial-gradient(circle at top right, rgba(51,209,122,0.14), transparent 24%),
+        linear-gradient(180deg, #0b0d12 0%, #0f131a 100%);
+      color: var(--text);
+    }
+
+    body {
+      padding: 28px;
+    }
+
+    .app {
+      max-width: 1440px;
+      margin: 0 auto;
+      display: grid;
+      gap: 20px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 18px 22px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      backdrop-filter: var(--blur);
+      -webkit-backdrop-filter: var(--blur);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+
+    .brand {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+    }
+
+    .brand p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .top-status {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--bad);
+      box-shadow: 0 0 0 6px rgba(255, 93, 93, 0.12);
+    }
+
+    .dot.ok {
+      background: var(--ok);
+      box-shadow: 0 0 0 6px rgba(51, 209, 122, 0.12);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 1.9fr 1fr;
+      gap: 20px;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      backdrop-filter: var(--blur);
+      -webkit-backdrop-filter: var(--blur);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 18px 20px 14px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+    }
+
+    .panel-sub {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .video-wrap {
+      padding: 18px;
+    }
+
+    .video-frame {
+      position: relative;
+      border-radius: 20px;
+      overflow: hidden;
+      background: #050608;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      aspect-ratio: 16 / 10;
+    }
+
+    .video-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      background: #000;
+    }
+
+    .video-overlay {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      pointer-events: none;
+    }
+
+    .overlay-chip {
+      pointer-events: auto;
+      background: rgba(10, 12, 18, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 10px 12px;
+      font-size: 12px;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+
+    .side {
+      display: grid;
+      gap: 20px;
+      grid-template-rows: auto auto 1fr;
+    }
+
+    .hero {
+      padding: 20px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .state-label {
+      color: var(--muted);
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .state-main {
+      font-size: 28px;
+      font-weight: 750;
+      letter-spacing: -0.04em;
+      line-height: 1.05;
+      margin: 0;
+    }
+
+    .state-pretty {
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1.5;
+      margin: 0;
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      padding: 0 20px 20px;
+    }
+
+    .metric {
+      background: var(--panel-strong);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 18px;
+      padding: 14px;
+      min-height: 82px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .metric-label {
+      color: var(--muted);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .metric-value {
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+    }
+
+    .controls {
+      padding: 20px;
+      display: grid;
+      gap: 16px;
+    }
+
+    .section-label {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 650;
+      color: var(--text);
+    }
+
+    .control-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .control-grid.wide {
+      grid-template-columns: 1fr 1fr;
+    }
+
+    button {
+      appearance: none;
+      border: 0;
+      outline: 0;
+      border-radius: 16px;
+      padding: 14px 16px;
+      font-size: 14px;
+      font-weight: 650;
+      cursor: pointer;
+      transition: transform 0.14s ease, opacity 0.14s ease, background 0.14s ease;
+    }
+
+    button:hover {
+      transform: translateY(-1px);
+    }
+
+    button:active {
+      transform: translateY(0);
+      opacity: 0.92;
+    }
+
+    .btn-primary {
+      background: linear-gradient(180deg, #5b97ff 0%, #3c7df8 100%);
+      color: #fff;
+      box-shadow: 0 12px 24px rgba(79, 140, 255, 0.25);
+    }
+
+    .btn-secondary {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .btn-danger {
+      background: linear-gradient(180deg, #ff6d6d 0%, #f04f4f 100%);
+      color: #fff;
+      box-shadow: 0 12px 24px rgba(255, 93, 93, 0.25);
+    }
+
+    .logs {
+      padding: 20px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .log-box {
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 18px;
+      padding: 14px;
+      min-height: 180px;
+      max-height: 240px;
+      overflow: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.6;
+      color: #d8deea;
+      white-space: pre-wrap;
+    }
+
+    .status-box {
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 18px;
+      padding: 14px;
+      font-size: 13px;
+      line-height: 1.6;
+      color: #d8deea;
+      white-space: pre-wrap;
+    }
+
+    code {
+      color: #c7d5ff;
+      background: rgba(255, 255, 255, 0.06);
+      padding: 3px 8px;
+      border-radius: 8px;
+      font-size: 12px;
+    }
+
+    @media (max-width: 1100px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+
+      .side {
+        grid-template-rows: auto auto auto;
+      }
+    }
+
+    @media (max-width: 720px) {
+      body {
+        padding: 16px;
+      }
+
+      .topbar {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+
+      .metrics {
+        grid-template-columns: 1fr;
+      }
+
+      .control-grid,
+      .control-grid.wide {
+        grid-template-columns: 1fr;
+      }
+
+      .state-main {
+        font-size: 24px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="topbar">
+      <div class="brand">
+        <h1>JIM-E Control Dashboard</h1>
+        <p>Live robot state, camera feed, telemetry, and manual controls</p>
+      </div>
+
+      <div class="top-status">
+        <div class="pill">
+          <span id="rosDot" class="dot"></span>
+          <span>ROS Bridge: <strong id="rosStatus">offline</strong></span>
+        </div>
+        <div class="pill">
+          <span>Topic: <code>/camera_processed_image</code></span>
+        </div>
+        <div class="pill">
+          <span>Host: <strong id="piLabel">192.168.2.45</strong></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="layout">
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <div class="panel-title">Processed Camera Feed</div>
+            <div class="panel-sub">Annotated stream from the perception pipeline</div>
+          </div>
+        </div>
+
+        <div class="video-wrap">
+          <div class="video-frame">
+            <img id="videoFeed" alt="camera feed" />
+            <div class="video-overlay">
+              <div class="overlay-chip">Face Mode: <strong id="faceMode">--</strong></div>
+              <div class="overlay-chip">Obstacle: <strong id="obstacleFlag">--</strong></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="side">
+        <div class="panel">
+          <div class="hero">
+            <div class="state-label">Current State</div>
+            <h2 id="stateText" class="state-main">Connecting...</h2>
+            <p id="prettyState" class="state-pretty">Waiting for ROS bridge...</p>
+          </div>
+
+          <div class="metrics">
+            <div class="metric">
+              <div class="metric-label">Distance</div>
+              <div id="distanceValue" class="metric-value">-- cm</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">UI Status</div>
+              <div id="uiValue" class="metric-value">Idle</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">Connection</div>
+              <div id="connectionValue" class="metric-value">Offline</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">Last Update</div>
+              <div id="lastUpdateValue" class="metric-value">--</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="controls">
+            <h3 class="section-label">Motion Controls</h3>
+            <div class="control-grid">
+              <button class="btn-primary" onclick="sendCmd('FORWARD')">Forward</button>
+              <button class="btn-secondary" onclick="sendCmd('LEFT')">Left</button>
+              <button class="btn-secondary" onclick="sendCmd('RIGHT')">Right</button>
+              <button class="btn-danger" onclick="sendCmd('STOP')">Stop</button>
+            </div>
+
+            <h3 class="section-label">Interaction</h3>
+            <div class="control-grid wide">
+              <button class="btn-primary" onclick="confirmUI()">Confirm YES</button>
+              <button class="btn-secondary" onclick="loadFeed()">Reload Feed</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="logs">
+            <h3 class="section-label">Robot Status</h3>
+            <div id="statusText" class="status-box">No status received yet.</div>
+
+            <h3 class="section-label">State History</h3>
+            <div id="stateLog" class="log-box">No transitions yet.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PI_IP = "192.168.2.45";
+
+    document.getElementById("piLabel").textContent = PI_IP;
+
+    const videoFeed = document.getElementById("videoFeed");
+    const rosDot = document.getElementById("rosDot");
+    const rosStatus = document.getElementById("rosStatus");
+    const stateText = document.getElementById("stateText");
+    const prettyState = document.getElementById("prettyState");
+    const statusText = document.getElementById("statusText");
+    const stateLog = document.getElementById("stateLog");
+    const faceMode = document.getElementById("faceMode");
+    const obstacleFlag = document.getElementById("obstacleFlag");
+    const distanceValue = document.getElementById("distanceValue");
+    const uiValue = document.getElementById("uiValue");
+    const connectionValue = document.getElementById("connectionValue");
+    const lastUpdateValue = document.getElementById("lastUpdateValue");
+
+    const stateMap = {
+      CLIENT_CHECK: "Searching for customer",
+      CLIENT_ALIGN: "Aligning with customer",
+      CLIENT_MOVE: "Approaching customer",
+      CLIENT_OPTION_SELECT: "Waiting for customer confirmation",
+      TABLE_CHECK: "Searching for table",
+      TABLE_ALIGN: "Aligning with table",
+      TABLE_MOVE: "Moving to table",
+      TABLE_OPTION_SELECT: "Waiting at table confirmation",
+      HOME_CHECK: "Searching for home station",
+      HOME_ALIGN: "Aligning with home station",
+      HOME_MOVE: "Returning home"
+    };
+
+    function nowTime() {
+      return new Date().toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+      });
+    }
+
+    function touchUpdate() {
+      lastUpdateValue.textContent = nowTime();
+    }
+
+    function loadFeed() {
+      videoFeed.src = `http://${PI_IP}:8080/stream?topic=/camera_processed_image&quality=80&t=${Date.now()}`;
+    }
+
+    loadFeed();
+
+    const ros = new ROSLIB.Ros({
+      url: `ws://${PI_IP}:9090`
+    });
+
+    ros.on("connection", () => {
+      rosStatus.textContent = "online";
+      rosDot.classList.add("ok");
+      connectionValue.textContent = "Connected";
+      stateText.textContent = "Connected";
+      prettyState.textContent = "Waiting for robot state...";
+      touchUpdate();
+    });
+
+    ros.on("error", (error) => {
+      rosStatus.textContent = "error";
+      rosDot.classList.remove("ok");
+      connectionValue.textContent = "Error";
+      stateText.textContent = "ROS Bridge Error";
+      prettyState.textContent = "Check rosbridge, topic publishing, and IP configuration.";
+      console.error(error);
+    });
+
+    ros.on("close", () => {
+      rosStatus.textContent = "offline";
+      rosDot.classList.remove("ok");
+      connectionValue.textContent = "Disconnected";
+      stateText.textContent = "Disconnected";
+      prettyState.textContent = "Attempting to reconnect...";
+    });
+
+    const stateTopic = new ROSLIB.Topic({
+      ros: ros,
+      name: "/robot_current_state",
+      messageType: "std_msgs/String"
+    });
+
+    const statusTopic = new ROSLIB.Topic({
+      ros: ros,
+      name: "/robot_status",
+      messageType: "std_msgs/String"
+    });
+
+    const faceTopic = new ROSLIB.Topic({
+      ros: ros,
+      name: "/robot_face",
+      messageType: "std_msgs/String"
+    });
+
+    const uiTopic = new ROSLIB.Topic({
+      ros: ros,
+      name: "/ui_interaction",
+      messageType: "std_msgs/String"
+    });
+
+    const cmdTopic = new ROSLIB.Topic({
+      ros: ros,
+      name: "/robot_cmd",
+      messageType: "std_msgs/String"
+    });
+
+    const distTopic = new ROSLIB.Topic({
+      ros: ros,
+      name: "/ultrasonic_distance",
+      messageType: "std_msgs/Float32"
+    });
+
+    function sendCmd(cmd) {
+      cmdTopic.publish(new ROSLIB.Message({ data: cmd }));
+      uiValue.textContent = `Cmd: ${cmd}`;
+      touchUpdate();
+    }
+
+    function confirmUI() {
+      uiTopic.publish(new ROSLIB.Message({ data: "YES" }));
+      uiValue.textContent = "Confirmed YES";
+      touchUpdate();
+    }
+
+    stateTopic.subscribe((msg) => {
+      stateText.textContent = msg.data;
+      prettyState.textContent = stateMap[msg.data] || msg.data;
+
+      const time = nowTime();
+      const previous = stateLog.textContent === "No transitions yet." ? "" : stateLog.textContent;
+      stateLog.textContent = `[${time}] ${msg.data}\n${previous}`.trim();
+
+      touchUpdate();
+    });
+
+    statusTopic.subscribe((msg) => {
+      statusText.textContent = msg.data;
+      obstacleFlag.textContent = msg.data.includes("OBSTACLE: True") ? "YES" : "NO";
+      touchUpdate();
+    });
+
+    faceTopic.subscribe((msg) => {
+      faceMode.textContent = msg.data;
+      touchUpdate();
+    });
+
+    distTopic.subscribe((msg) => {
+      distanceValue.textContent = `${msg.data.toFixed(1)} cm`;
+      touchUpdate();
+    });
+
+    setInterval(() => {
+      if (!videoFeed.src || videoFeed.naturalWidth === 0) {
+        loadFeed();
+      }
+    }, 3000);
+  </script>
+</body>
+</html>
